@@ -1356,34 +1356,27 @@
             }
 
             // Xử lý thông tin cơ bản
-            let tapRen = '';
-            let phayRen = '';
-            let gcBangTay = '';
-            let beMat = '';
+            let tapRen = '', phayRen = '', gcBangTay = '', beMat = '';
 
             // Lấy thông tin từ dữ liệu sản phẩm
             if (productData) {
-                // Xử lý thông tin tạp ren
-                tapRen = productData.tap_ren === 'K' ? 'Không lỗ ren' : (productData.tap_ren === 'M' ? 'CNC' : '');
+                const TAP_REN_MAP = { 'K': 'Không lỗ ren', 'M': 'CNC', 'P': 'Phải Tap khí' };
+                const BE_MAT_MAP = { 'M': 'Mặt ngoài', 'T': 'Tương đương bm cấp 1' };
+                const XUAT_LE_MAP = { 'X': 'Xuất lẻ', 'N': 'T/C ngoài RRC' };
 
-                // Xử lý thông tin phay ren
-                phayRen = productData.phay_ren === 'K' ? '' : 'Phay' + productData.phay_ren;
+                // 1. Xử lý thông tin tạp ren (Dùng Object Lookup thay cho Ternary lồng nhau)
+                tapRen = TAP_REN_MAP[productData.tap_ren] || '';
 
-                // Xử lý thông tin gia công bằng tay
-                gcBangTay = productData.gc_bang_tay === 'K' ? '' : 'G/c ' + productData.gc_bang_tay;
+                // 2. Xử lý thông tin phay ren & gia công bằng tay (Dùng Template Literals ngắn gọn)
+                phayRen = productData.phay_ren === 'K' ? '' : `Phay ${productData.phay_ren}`;
+                gcBangTay = productData.gc_bang_tay === 'K' ? '' : `G/c ${productData.gc_bang_tay}`;
 
-                // Xử lý bề mặt
-                if (productData.mat_ngoai === 'M') {
-                    beMat = 'Mặt ngoài';
-                } else if (productData.mat_ngoai === 'T') {
-                    beMat = 'Tương đương bm cấp 1';
-                }
+                // 3. Xử lý bề mặt
+                const phanDau = BE_MAT_MAP[productData.mat_ngoai] || '';
+                const phanDuoi = XUAT_LE_MAP[productData.ngoai_rc_xuat_le] || '';
 
-                if (productData.ngoai_rc_xuat_le === 'X') {
-                    beMat += beMat ? '- Xuất lẻ' : 'Xuất lẻ';
-                } else if (productData.ngoai_rc_xuat_le === 'N') {
-                    beMat += beMat ? '-T/C ngoài RRC' : 'T/C ngoài RRC';
-                }
+                // Gộp chuỗi thông minh, tự động thêm dấu gạch nối '-' nếu có cả 2 phần
+                beMat = [phanDau, phanDuoi].filter(Boolean).join(' - ');
             }
 
             form.innerHTML = `
@@ -1444,7 +1437,7 @@
                    <thead>
                        <tr>
                            <th rowspan="2" width="10%">Công việc</th>
-                           <th rowspan="2" width="9%">Nhận hàng</th>
+                           <th rowspan="2" width="9%" style="font-size: 0.9em;">Nhận hàng</th>
                            <th rowspan="2" width="15%">Tap ren</th>
                            <th rowspan="2" width="14%">Làm via</th>
                            <th colspan="2" width="24%">Làm sạch</th>
@@ -1460,8 +1453,8 @@
                        <tr class="header_row">
                            <td>Người làm</td>
                            <td></td>
-                           <td>${tapRen}</td>
-                           <td>${gcBangTay}</td>
+                           <td style="vertical-align: top; padding-top: 2px;">${tapRen}</td>
+                           <td style="vertical-align: top; padding-top: 2px;">${gcBangTay}</td>
                            <td></td>
                            <td></td>
                            <td></td>
