@@ -1344,6 +1344,21 @@
             adjustTableContentMargin();
         }
 
+        // Kiểm tra cảnh báo sản phẩm dễ nhầm loại (cùng tên tương tự trong bảng sản phẩm, khác 2 ký tự cuối)
+        function getCanhBao(orderData, productData) {
+            const tenChiTiet = (productData?.ten_chi_tiet || orderData?.ten_chi_tiet || '').trim().toUpperCase();
+            if (tenChiTiet.length > 2) {
+                const prefix = tenChiTiet.slice(0, -2);
+                for (const key of Object.keys(productCache)) {
+                    const other = key.trim().toUpperCase();
+                    if (other.length === tenChiTiet.length && other !== tenChiTiet && other.slice(0, -2) === prefix) {
+                        return 'SẢN PHẨM DỄ NHẦM LOẠI';
+                    }
+                }
+            }
+            return productData?.canh_bao || orderData?.canh_bao || '';
+        }
+
         // Function to create a form with data
         function createForm(orderData, productData) {
             const form = document.createElement('div');
@@ -1357,6 +1372,7 @@
 
             // Xử lý thông tin cơ bản
             let tapRen = '', phayRen = '', gcBangTay = '', beMat = '';
+            const canhBao = getCanhBao(orderData, productData);
 
             // Lấy thông tin từ dữ liệu sản phẩm
             if (productData) {
@@ -1415,6 +1431,8 @@
 
                        <div class="info-label">Bề mặt:</div>
                        <div class="info-value">${beMat}</div>
+                       <div class="info-label">Cảnh báo:</div>
+                       <div class="info-value">${canhBao}</div>
                    </div>
 
                    <div class="qr-code" style="text-align: right; height: 150px; width: 150px;">
