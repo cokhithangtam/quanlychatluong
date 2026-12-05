@@ -1344,7 +1344,7 @@
             adjustTableContentMargin();
         }
 
-        // Kiểm tra cảnh báo sản phẩm dễ nhầm loại (cùng tên tương tự trong bảng sản phẩm, khác 2 ký tự cuối)
+        // Kiểm tra cảnh báo sản phẩm dễ nhầm lẫn (cùng tên tương tự trong bảng sản phẩm, khác 2 ký tự cuối)
         function getCanhBao(orderData, productData) {
             const tenChiTiet = (productData?.ten_chi_tiet || orderData?.ten_chi_tiet || '').trim().toUpperCase();
             if (tenChiTiet.length > 2) {
@@ -1352,7 +1352,7 @@
                 for (const key of Object.keys(productCache)) {
                     const other = key.trim().toUpperCase();
                     if (other.length === tenChiTiet.length && other !== tenChiTiet && other.slice(0, -2) === prefix) {
-                        return 'SẢN PHẨM DỄ NHẦM LOẠI';
+                        return 'SẢN PHẨM DỄ NHẦM LẪN';
                     }
                 }
             }
