@@ -12,7 +12,6 @@
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdn.datatables.net/1.10.25/css/dataTables.bootstrap5.min.css" rel="stylesheet">
     <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
     <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/js/bootstrap.bundle.min.js"></script>
     <script src="https://cdn.datatables.net/1.10.25/js/jquery.dataTables.min.js"></script>
@@ -1096,9 +1095,6 @@
         const quang3DCache = {}; // Cache cho dữ liệu đo 3D quang
         const giaoHangPSXCache = {}; // Cache cho dữ liệu giao hàng PSX
         const thoiGianHoanThanhCache = {}; // Cache cho dữ liệu thời gian hoàn thành
-        let keHoachPKTData = []; // Dữ liệu bảng ke_hoach_pkt
-        const keHoachPKTCache = {}; // Cache dữ liệu ke_hoach_pkt theo order_kd
-        const keHoachPKTNormalizedCache = {}; // Cache chuẩn hóa (bỏ số 0 đầu) cho ke_hoach_pkt
         let ORDER_DATA_MAP = new Map(); // Map để lookup nhanh theo order_kd
         let PRINT_STATUS_MAP = {}; // Trạng thái in: { order_kd: true/false }
 
@@ -1175,7 +1171,6 @@
         let productsReadyPromise = Promise.resolve();
         let quang3DReadyPromise = Promise.resolve();
         let psxReadyPromise = Promise.resolve();
-        let backgroundTasksPromise = Promise.resolve();
 
         // Function to populate table with data
         function populateTable(data) {
@@ -1506,23 +1501,18 @@
                    </tbody>
                </table>
 
-               <div class="bottom-section" style="display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; margin-top: 5px;">
-                   <div class="notes" style="flex: 1; margin-top: 0;">
-                       <p><i style="text-decoration: underline;">Ghi chú:</i></p>
-                       <p style="font-weight: bold;" id="note1"></p>
-                       <p style="font-weight: bold;" id="note2"></p>
-                       <p style="font-weight: bold;" id="note3"></p>
-                       <p style="font-weight: bold;" id="note4"></p>
-                       <p><i style="font-weight: bold;" id="note5"></i></p>
-                       <p style="font-weight: bold;" id="note6"></p>
-                       <p style="font-weight: bold;" id="note7"></p>
-                       <p style="font-weight: bold;" id="note8"></p>
-                       <p style="font-weight: bold;" id="note9"></p>
-                       <p style="font-weight: bold; color: red;" id="note10"></p>
-                   </div>
-                   <div class="qr-code-info" style="flex-shrink: 0; width: 120px; height: 120px;">
-                       <!-- QR Code thông tin tồn & chi tiết -->
-                   </div>
+               <div class="notes">
+                   <p><i style="text-decoration: underline;">Ghi chú:</i></p>
+                   <p style="font-weight: bold;" id="note1"></p>
+                   <p style="font-weight: bold;" id="note2"></p>
+                   <p style="font-weight: bold;" id="note3"></p>
+                   <p style="font-weight: bold;" id="note4"></p>
+                   <p><i style="font-weight: bold;" id="note5"></i></p>
+                   <p style="font-weight: bold;" id="note6"></p>
+                   <p style="font-weight: bold;" id="note7"></p>
+                   <p style="font-weight: bold;" id="note8"></p>
+                   <p style="font-weight: bold;" id="note9"></p>
+                   <p style="font-weight: bold; color: red;" id="note10"></p>
                </div>
            `;
 
@@ -1822,98 +1812,14 @@
             return page;
         }
 
-        function normalizeOrderKey(val) {
-            return String(val ?? '').trim().replace(/^0+/, '').toUpperCase();
-        }
-
-        function findKeHoachPKT(orderKd) {
-            if (orderKd == null || orderKd === '') return null;
-            const rawKey = String(orderKd).trim();
-            if (keHoachPKTCache[rawKey]) return keHoachPKTCache[rawKey];
-            const normKey = normalizeOrderKey(rawKey);
-            return (normKey && keHoachPKTNormalizedCache[normKey]) || null;
-        }
-
-        // Tạo URL cho QR Code thông tin & tồn kho ở góc dưới phải phiếu (để Camera iPhone mở được ngay)
-        function buildInfoQrText(orderData, pktData) {
-            const order = String(orderData?.order_kd || '').trim();
-            const tenChiTiet = String(orderData?.ten_chi_tiet || pktData?.ten_chi_tiet || '').trim();
-            const sl = String(orderData?.sll || pktData?.sll || '').trim();
-            const tinhChat = String(orderData?.tinh_chat || pktData?.tinh_chat || '').trim();
-            const tonTap = pktData?.ton_tap ?? '';
-            const tonVia = pktData?.ton_via ?? '';
-            const tonRua = pktData?.ton_rua ?? '';
-            const tonKtra = pktData?.ton_kiem_tra ?? '';
-            const tonGoi = pktData?.ton_goi ?? '';
-
-            const baseUrl = location.hostname.includes('vercel.app')
-                ? `${location.origin}/sogiaonhan.html`
-                : 'https://quanlychatluong-gamma.vercel.app/sogiaonhan.html';
-
-            const params = new URLSearchParams({
-                qr_view: '1',
-                o: order,
-                t: tenChiTiet,
-                s: sl,
-                c: tinhChat,
-                tp: String(tonTap),
-                v: String(tonVia),
-                r: String(tonRua),
-                k: String(tonKtra),
-                g: String(tonGoi)
-            });
-
-            return `${baseUrl}?${params.toString()}`;
-        }
-
-        // Render cả 2 mã QR trên phiếu (góc trên phải: order_kd, góc dưới phải: thông tin & tồn)
-        function renderFormQrCodes(formElement, orderData) {
-            const qrContainer = formElement.querySelector('.qr-code');
-            if (qrContainer) {
-                new QRCode(qrContainer, {
-                    text: orderData.order_kd,
-                    width: 150,
-                    height: 150,
-                    correctLevel: QRCode.CorrectLevel.H
-                });
-            }
-
-            const qrInfoContainer = formElement.querySelector('.qr-code-info');
-            if (qrInfoContainer) {
-                const pktData = findKeHoachPKT(orderData.order_kd);
-                const infoText = buildInfoQrText(orderData, pktData);
-                if (typeof qrcode !== 'undefined') {
-                    qrcode.stringToBytes = qrcode.stringToBytesFuncs['UTF-8'];
-                    const qr = qrcode(0, 'L');
-                    qr.addData(infoText, 'Byte');
-                    qr.make();
-                    qrInfoContainer.innerHTML = qr.createSvgTag({ cellSize: 2, margin: 1, scalable: true });
-                    const svg = qrInfoContainer.querySelector('svg');
-                    if (svg) {
-                        svg.style.width = '100%';
-                        svg.style.height = '100%';
-                        svg.style.display = 'block';
-                        svg.setAttribute('shape-rendering', 'crispEdges');
-                    }
-                } else {
-                    new QRCode(qrInfoContainer, {
-                        text: infoText,
-                        width: 120,
-                        height: 120,
-                        correctLevel: QRCode.CorrectLevel.L
-                    });
-                }
-            }
-        }
-
         // In nhanh 1 phiếu theo order_kd - dữ liệu đã có sẵn trong cache
         async function quickPrint(orderId) {
             const loadingEl = document.getElementById('loadingIndicator');
             loadingEl.style.display = 'block';
             loadingEl.textContent = 'Đang chuẩn bị in nhanh...';
 
-            // Chờ dữ liệu nền (products, 3D quang, PSX, Kế hoạch PKT) nạp xong
-            await Promise.all([productsReadyPromise, quang3DReadyPromise, psxReadyPromise, backgroundTasksPromise]);
+            // Chờ dữ liệu nền (products, 3D quang, PSX) nạp xong
+            await Promise.all([productsReadyPromise, quang3DReadyPromise, psxReadyPromise]);
 
             const printArea = document.getElementById('printArea');
             printArea.innerHTML = '';
@@ -1929,7 +1835,10 @@
                 const productData = productCache[orderData.ten_chi_tiet] || null;
                 const formElement = createForm(orderData, productData);
                 printArea.appendChild(formElement);
-                renderFormQrCodes(formElement, orderData);
+                const qrContainer = formElement.querySelector('.qr-code');
+                if (qrContainer) {
+                    new QRCode(qrContainer, { text: orderData.order_kd, width: 150, height: 150, correctLevel: QRCode.CorrectLevel.H });
+                }
 
                 // Thêm trang bản vẽ (mặt sau)
                 if (productData && productData.file_ban_ve) {
@@ -1968,8 +1877,8 @@
             loadingEl.style.display = 'block';
             loadingEl.textContent = 'Đang tạo phiếu in...';
 
-            // Chờ dữ liệu nền (products, 3D quang, PSX, Kế hoạch PKT) nạp xong
-            await Promise.all([productsReadyPromise, quang3DReadyPromise, psxReadyPromise, backgroundTasksPromise]);
+            // Chờ dữ liệu nền (products, 3D quang, PSX) nạp xong
+            await Promise.all([productsReadyPromise, quang3DReadyPromise, psxReadyPromise]);
 
             const printArea = document.getElementById('printArea');
             printArea.innerHTML = '';
@@ -2010,7 +1919,15 @@
                     const formElement = createForm(orderData, productData);
                     printArea.appendChild(formElement);
 
-                    renderFormQrCodes(formElement, orderData);
+                    const qrContainer = formElement.querySelector('.qr-code');
+                    if (qrContainer) {
+                        new QRCode(qrContainer, {
+                            text: orderData.order_kd,
+                            width: 150,
+                            height: 150,
+                            correctLevel: QRCode.CorrectLevel.H
+                        });
+                    }
 
                     // Thêm trang bản vẽ đã cache
                     if (productData && productData.file_ban_ve && drawingCache[productData.file_ban_ve]) {
@@ -2223,7 +2140,7 @@
                     badge.style.backgroundColor = '#dcfce7';
                     badge.style.color = '#15803d';
                     badge.style.border = '1px solid #86efac';
-                    badge.innerHTML = `✓ ${label}${errorMsg ? ' (' + errorMsg + ')' : ''}`;
+                    badge.innerHTML = `✓ ${label}`;
                 } else {
                     badge.style.backgroundColor = '#fee2e2';
                     badge.style.color = '#b91c1c';
@@ -2285,61 +2202,36 @@
                 populateTable(ordersData);
                 if (loadingEl) loadingEl.style.display = 'none';
 
-                // Tải ngầm các bảng phụ còn lại hoàn toàn từ AppSheet REST API
+                // Tải ngầm 5 bảng phụ còn lại hoàn toàn từ AppSheet REST API
                 const tasks = [
                     { name: 'Sản phẩm', fn: () => fetchFromAppSheet('san_pham') },
                     { name: 'Đồ gá 3D Quang', fn: () => fetchFromAppSheet('thoi_gian_do_ga_lap_3d_quang') },
                     { name: 'Giao hàng PSX', fn: () => fetchFromAppSheet('Giao_Hang_PSX') },
                     { name: 'Thời gian hoàn thành', fn: () => fetchFromAppSheet('thoi_gian_hoan_thanh', 'Find', 'thoigian_hoanthanh_IKTQBV_IKTQHD') },
-                    { name: 'Trạng thái in', fn: () => loadPrintStatus() },
-                    { name: 'Kế hoạch PKT', fn: () => fetchFromAppSheet('ke_hoach_pkt') }
+                    { name: 'Trạng thái in', fn: () => loadPrintStatus() }
                 ];
 
-                let resolveBgTasks;
-                backgroundTasksPromise = new Promise(resolve => { resolveBgTasks = resolve; });
-
-                try {
-                    const results = await Promise.allSettled(
-                        tasks.map(async (task) => {
-                            try {
-                                // Dùng await giúp bọc an toàn cả những hàm sync lẫn async
-                                const res = await task.fn();
-                                const extraInfo = (task.name === 'Kế hoạch PKT' && Array.isArray(res)) ? `${res.length} dòng` : '';
-                                updateFetchStatus(task.name, true, extraInfo);
-                                return res;
-                            } catch (err) {
-                                updateFetchStatus(task.name, false, err.message);
-                                throw err; // Throw tiếp để Promise.allSettled ghi nhận trạng thái 'rejected'
-                            }
-                        })
-                    );
-
-                    // Giải bọc kết quả safe
-                    const getValue = (res) => (res && res.status === 'fulfilled' && Array.isArray(res.value) ? res.value : []);
-
-                    const productData = getValue(results[0]);
-                    const quang3DData = getValue(results[1]);
-                    const giaoHangPSXData = getValue(results[2]);
-                    const thoiGianHoanThanhData = getValue(results[3]);
-                    keHoachPKTData = getValue(results[5]);
-                    if (keHoachPKTData.length > 0) {
-                        console.log('ke_hoach_pkt sample:', keHoachPKTData[0]);
-                    } else {
-                        console.warn('ke_hoach_pkt trả về rỗng (0 dòng).');
-                    }
-
-                    // Cập nhật Cache Kế hoạch PKT theo order_kd (cả dạng gốc và dạng bỏ số 0 đầu)
-                    keHoachPKTData.forEach(item => {
-                        const rawOrder = item?.order_kd ?? item?.so_order ?? item?.Order;
-                        if (rawOrder != null && rawOrder !== '') {
-                            const rawKey = String(rawOrder).trim();
-                            keHoachPKTCache[rawKey] = item;
-                            const normKey = normalizeOrderKey(rawKey);
-                            if (normKey && !keHoachPKTNormalizedCache[normKey]) {
-                                keHoachPKTNormalizedCache[normKey] = item;
-                            }
+                const results = await Promise.allSettled(
+                    tasks.map(async (task) => {
+                        try {
+                            // Dùng await giúp bọc an toàn cả những hàm sync lẫn async
+                            const res = await task.fn();
+                            updateFetchStatus(task.name, true);
+                            return res;
+                        } catch (err) {
+                            updateFetchStatus(task.name, false, err.message);
+                            throw err; // Throw tiếp để Promise.allSettled ghi nhận trạng thái 'rejected'
                         }
-                    });
+                    })
+                );
+
+                // Giải bọc kết quả safe
+                const getValue = (res) => (res && res.status === 'fulfilled' && Array.isArray(res.value) ? res.value : []);
+
+                const productData = getValue(results[0]);
+                const quang3DData = getValue(results[1]);
+                const giaoHangPSXData = getValue(results[2]);
+                const thoiGianHoanThanhData = getValue(results[3]);
 
                 // Cập nhật Cache sản phẩm
                 productData.forEach(item => {
@@ -2369,23 +2261,20 @@
                     }
                 });
 
-                    // Cập nhật Cache Thời Gian Hoàn Thành
-                    thoiGianHoanThanhData.forEach(item => {
-                        const key = item?.ten_chi_tiet;
-                        const ma_cv = item?.ma_cv;
-                        if (key) {
-                            if (!thoiGianHoanThanhCache[key]) {
-                                thoiGianHoanThanhCache[key] = { IKTBV: [], IKTHD: [], IKTQBV: [], IKTQHD: [] };
-                            }
-                            if (!Array.isArray(thoiGianHoanThanhCache[key][ma_cv])) {
-                                thoiGianHoanThanhCache[key][ma_cv] = [];
-                            }
-                            thoiGianHoanThanhCache[key][ma_cv].push(item);
+                // Cập nhật Cache Thời Gian Hoàn Thành
+                thoiGianHoanThanhData.forEach(item => {
+                    const key = item?.ten_chi_tiet;
+                    const ma_cv = item?.ma_cv;
+                    if (key) {
+                        if (!thoiGianHoanThanhCache[key]) {
+                            thoiGianHoanThanhCache[key] = { IKTBV: [], IKTHD: [], IKTQBV: [], IKTQHD: [] };
                         }
-                    });
-                } finally {
-                    resolveBgTasks();
-                }
+                        if (!Array.isArray(thoiGianHoanThanhCache[key][ma_cv])) {
+                            thoiGianHoanThanhCache[key][ma_cv] = [];
+                        }
+                        thoiGianHoanThanhCache[key][ma_cv].push(item);
+                    }
+                });
 
             } catch (error) {
                 if (loadingEl) loadingEl.style.display = 'none';
@@ -2627,120 +2516,8 @@
             });
         }
 
-        // Chế độ xem nhanh khi quét QR từ điện thoại (?qr_view=1&...)
-        function renderQrInfoViewIfRequested() {
-            const params = new URLSearchParams(window.location.search);
-            if (params.get('qr_view') !== '1') return false;
-
-            const data = {
-                order: params.get('o') || '',
-                tenChiTiet: params.get('t') || '',
-                sl: params.get('s') || '',
-                tinhChat: params.get('c') || '',
-                tonTap: params.get('tp') ?? '',
-                tonVia: params.get('v') ?? '',
-                tonRua: params.get('r') ?? '',
-                tonKtra: params.get('k') ?? '',
-                tonGoi: params.get('g') ?? ''
-            };
-
-            document.title = 'Thông tin phiếu & Tồn kho';
-            document.body.style.cssText = 'margin:0;padding:16px;background:#f1f5f9;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Inter,Arial,sans-serif;color:#0f172a;min-height:100vh;display:flex;justify-content:center;align-items:flex-start;';
-            document.body.innerHTML = `
-                <div style="width:100%;max-width:460px;background:#fff;border-radius:14px;box-shadow:0 4px 20px rgba(15,23,42,0.08);overflow:hidden;border:1px solid #e2e8f0;">
-                    <div style="background:linear-gradient(135deg,#2563eb,#1d4ed8);color:#fff;padding:16px 20px;">
-                        <div style="font-size:17px;font-weight:700;">THÔNG TIN PHIẾU & TỒN KHO</div>
-                        <div id="qrOrderBadge" style="margin-top:6px;display:inline-block;background:rgba(255,255,255,0.18);padding:4px 10px;border-radius:6px;font-size:14px;font-weight:600;"></div>
-                    </div>
-                    <div style="padding:16px 20px;border-bottom:1px solid #e2e8f0;">
-                        <div style="font-size:12px;font-weight:700;text-transform:uppercase;color:#64748b;margin-bottom:10px;">Thông tin đơn hàng</div>
-                        <div style="display:flex;justify-content:space-between;padding:7px 0;border-bottom:1px dashed #f1f5f9;gap:12px;">
-                            <span style="color:#475569;font-size:14px;">Order</span>
-                            <span id="qrValOrder" style="font-size:15px;font-weight:600;text-align:right;word-break:break-word;"></span>
-                        </div>
-                        <div style="display:flex;justify-content:space-between;padding:7px 0;border-bottom:1px dashed #f1f5f9;gap:12px;">
-                            <span style="color:#475569;font-size:14px;">Tên chi tiết</span>
-                            <span id="qrValTenChiTiet" style="font-size:15px;font-weight:600;text-align:right;word-break:break-word;"></span>
-                        </div>
-                        <div style="display:flex;justify-content:space-between;padding:7px 0;border-bottom:1px dashed #f1f5f9;gap:12px;">
-                            <span style="color:#475569;font-size:14px;">SL</span>
-                            <span id="qrValSL" style="font-size:15px;font-weight:600;text-align:right;"></span>
-                        </div>
-                        <div style="display:flex;justify-content:space-between;padding:7px 0;gap:12px;">
-                            <span style="color:#475569;font-size:14px;">Tính chất</span>
-                            <span id="qrValTinhChat" style="font-size:15px;font-weight:600;text-align:right;word-break:break-word;"></span>
-                        </div>
-                    </div>
-                    <div style="padding:16px 20px;border-bottom:1px solid #e2e8f0;">
-                        <div style="font-size:12px;font-weight:700;text-transform:uppercase;color:#64748b;margin-bottom:10px;">Tồn công đoạn (Kế hoạch PKT)</div>
-                        <div id="qrStockGrid" style="display:grid;grid-template-columns:repeat(2,1fr);gap:10px;"></div>
-                    </div>
-                    <div style="padding:14px 20px;background:#f8fafc;">
-                        <button id="qrCopyBtn" type="button" style="width:100%;padding:11px 16px;border:none;border-radius:8px;background:#0f172a;color:#fff;font-size:14px;font-weight:600;cursor:pointer;">Sao chép nội dung</button>
-                    </div>
-                </div>
-            `;
-
-            document.getElementById('qrOrderBadge').textContent = 'Order: ' + (data.order || '---');
-            document.getElementById('qrValOrder').textContent = data.order || '-';
-            document.getElementById('qrValTenChiTiet').textContent = data.tenChiTiet || '-';
-            document.getElementById('qrValSL').textContent = data.sl || '-';
-            document.getElementById('qrValTinhChat').textContent = data.tinhChat || '-';
-
-            const stockItems = [
-                { label: 'Tồn Tap', val: data.tonTap },
-                { label: 'Tồn Via', val: data.tonVia },
-                { label: 'Tồn Rửa', val: data.tonRua },
-                { label: 'Tồn Ktra', val: data.tonKtra },
-                { label: 'Tồn Gói', val: data.tonGoi }
-            ];
-            const grid = document.getElementById('qrStockGrid');
-            stockItems.forEach(item => {
-                const num = Number(item.val);
-                const hasStock = item.val !== '' && !isNaN(num) && num > 0;
-                const box = document.createElement('div');
-                box.style.cssText = `background:${hasStock ? '#eff6ff' : '#f8fafc'};border:1px solid ${hasStock ? '#bfdbfe' : '#e2e8f0'};border-radius:10px;padding:10px 12px;display:flex;justify-content:space-between;align-items:center;`;
-                const lbl = document.createElement('span');
-                lbl.style.cssText = 'font-size:13px;color:#475569;font-weight:500;';
-                lbl.textContent = item.label;
-                const val = document.createElement('span');
-                val.style.cssText = `font-size:16px;font-weight:700;color:${hasStock ? '#1d4ed8' : '#0f172a'};`;
-                val.textContent = item.val !== '' ? item.val : '-';
-                box.appendChild(lbl);
-                box.appendChild(val);
-                grid.appendChild(box);
-            });
-
-            const copyText = [
-                `Order: ${data.order}`,
-                `Tên chi tiết: ${data.tenChiTiet}`,
-                `SL: ${data.sl}`,
-                `Tính chất: ${data.tinhChat}`,
-                `Tồn Tap: ${data.tonTap}`,
-                `Tồn Via: ${data.tonVia}`,
-                `Tồn Rửa: ${data.tonRua}`,
-                `Tồn Ktra: ${data.tonKtra}`,
-                `Tồn Gói: ${data.tonGoi}`
-            ].join('\n');
-
-            const copyBtn = document.getElementById('qrCopyBtn');
-            copyBtn.addEventListener('click', async () => {
-                try {
-                    await navigator.clipboard.writeText(copyText);
-                    copyBtn.textContent = 'Đã sao chép!';
-                    setTimeout(() => { copyBtn.textContent = 'Sao chép nội dung'; }, 1500);
-                } catch (e) {
-                    alert(copyText);
-                }
-            });
-
-            return true;
-        }
-
         // Khởi chạy khi trang đã tải xong
         document.addEventListener('DOMContentLoaded', () => {
-            if (renderQrInfoViewIfRequested()) return;
-
             // 1. Đăng ký các Event Listeners (chạy 1 lần duy nhất)
             setupEventListeners();
 
